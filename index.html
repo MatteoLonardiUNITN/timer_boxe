@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="it" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#000000">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Boxing Timer Pro</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono per numeri tabellari -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Sfondo nero puro OLED e prevenzione selezione testo/scroll accidentale su mobile */
+        html, body {
+            background-color: #000000;
+            color: #ffffff;
+            overscroll-behavior: none;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        /* Animazione fluida del cerchio SVG */
+        #progress-ring-circle {
+            transform: rotate(-90deg);
+            transform-origin: 50% 50%;
+            transition: stroke 0.3s ease;
+        }
+
+        /* Animazione Flash Bianco ad alta visibilità per il cronometrista */
+        @keyframes strobeFlash {
+            0%, 100% {
+                opacity: 0;
+            }
+            25%, 55% {
+                opacity: 0.96;
+            }
+        }
+
+        .flash-active {
+            animation: strobeFlash 0.85s infinite ease-in-out;
+        }
+
+        /* Effetto invertito sul testo durante il picco del flash per mantenere leggibilità assoluta */
+        .flash-text-contrast {
+            text-shadow: 0 0 24px rgba(0, 0, 0, 0.95), 0 2px 10px rgba(0, 0, 0, 1);
+        }
+
+        /* Animazione vibrazione orizzontale per feedback tasto Reset bloccato */
+        @keyframes shakeHorizontal {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-5px); }
+            40%, 80% { transform: translateX(5px); }
+        }
+
+        .shake-lock {
+            animation: shakeHorizontal 0.32s ease-in-out;
+        }
+
+        /* Scrollbar nascosta nel modale impostazioni */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-black text-white min-h-[100dvh] flex flex-col justify-between overflow-hidden relative font-sans">
+
+    <!-- OVERLAY FLASH BIANCO PER AVVISO CRONOMETRISTA -->
+    <div id="flash-overlay" class="fixed inset-0 bg-white pointer-events-none opacity-0 z-30 transition-opacity duration-75"></div>
+
+    <!-- CONTENITORE PRINCIPALE -->
+    <div class="relative z-40 flex flex-col justify-between w-full max-w-lg mx-auto h-[100dvh] px-4 py-4 sm:py-6">
+        
+        <!-- 1. HEADER: Logo Palestra, Stato e Impostazioni -->
+        <header class="flex items-center justify-between w-full gap-3">
+            <!-- Logo Palestra con fallback automatico -->
+            <div class="flex items-center gap-3">
+                <div class="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full p-0.5 bg-gradient-to-tr from-red-600 via-zinc-700 to-zinc-400 shadow-lg shadow-red-950/30 shrink-0">
+                    <div class="w-full h-full rounded-full bg-zinc-950 overflow-hidden flex items-center justify-center">
+                        <img 
+                            id="gym-logo"
+                            src="https://scontent.fflr4-2.fna.fbcdn.net/v/t39.30808-1/904743791_1652263316626737_835855879865064596_n.avif?stp=dst-jpg_tt6&cstp=mx576x576&ctp=s200x200&_nc_cat=101&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=2d3e12&_nc_ohc=dc9A6G3GU-YQ7kNvwG2pBlh&_nc_oc=Ado823Gm8wisQ6yZXmX9VKXcjq-4Atuv45Drr2oMpQBztIuJj5AAgoeIHE3qtfYaSXs&_nc_zt=24&_nc_ht=scontent.fflr4-2.fna&_nc_gid=ctUQvd1VQe1klX6f_Gw_rQ&_nc_ss=7b389&oh=00_AQWJA2dtTanmdfIjB-ujPk4MwRc_E7sk0-65JsIIrg5uzw&oe=6B1F7034"
+                            referrerpolicy="no-referrer"
+                            alt="Logo Palestra"
+                            class="w-full h-full object-cover"
+                            onerror="this.style.display='none'; document.getElementById('logo-fallback').classList.remove('hidden');"
+                        >
+                        <!-- Icona SVG Guantone da Boxe Fallback -->
+                        <div id="logo-fallback" class="hidden flex items-center justify-center text-red-500">
+                            <svg class="w-8 h-8" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M17 4H9C6.79 4 5 5.79 5 8v5c0 2.05 1.54 3.74 3.53 3.97L8 20h9l-.53-3.03C18.46 16.74 20 15.05 20 13V7c0-1.66-1.34-3-3-3zm-5 5H8V7h4v2zm6 4c0 1.1-.9 2-2 2H9c-1.1 0-2-.9-2-2v-2h11v2z"/>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Indicatore Round e Stato Flash -->
+                <div class="flex flex-col">
+                    <span id="round-counter" class="text-lg sm:text-xl font-black tracking-wider text-white uppercase flash-text-contrast">
+                        ROUND 1 / 12
+                    </span>
+                    <div class="flex items-center gap-2 mt-0.5">
+                        <span id="flash-badge" class="inline-flex items-center gap-1.5 text-xs font-semibold px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300">
+                            <span id="flash-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                            <span id="flash-status-text">Flash: -15s</span>
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pulsante Impostazioni (Ingranaggio) -->
+            <button 
+                id="open-settings-btn"
+                aria-label="Impostazioni"
+                class="p-3.5 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800 active:scale-95 border border-zinc-800 text-zinc-200 transition-all shadow-lg"
+            >
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                </svg>
+            </button>
+        </header>
+
+        <!-- 2. AREA CENTRALE: Cerchio Animato + Cronometro Digitale -->
+        <main class="flex-1 flex flex-col items-center justify-center my-2 relative">
+            <!-- Wrapper Quadrato Responsive per il Cerchio -->
+            <div class="relative w-[78vw] max-w-[340px] aspect-square flex items-center justify-center">
+                <!-- SVG Cerchio Progressivo -->
+                <svg class="w-full h-full drop-shadow-[0_0_25px_rgba(239,68,68,0.2)]" viewBox="0 0 260 260">
+                    <!-- Traccia di sfondo scura -->
+                    <circle
+                        cx="130"
+                        cy="130"
+                        r="114"
+                        fill="rgba(9, 9, 11, 0.75)"
+                        stroke="#18181b"
+                        stroke-width="14"
+                    />
+                    <!-- Cerchio attivo che si riduce man mano che il tempo scorre -->
+                    <circle
+                        id="progress-ring-circle"
+                        cx="130"
+                        cy="130"
+                        r="114"
+                        fill="transparent"
+                        stroke="#ef4444"
+                        stroke-width="14"
+                        stroke-linecap="round"
+                    />
+                </svg>
+
+                <!-- Contenuto Interno al Cerchio -->
+                <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+                    <!-- Badge Fase Corrente -->
+                    <span id="phase-badge" class="px-3.5 py-1 rounded-full text-xs sm:text-sm font-extrabold tracking-widest uppercase bg-zinc-900/90 text-red-400 border border-red-500/30 mb-2 shadow-md">
+                        PRONTO
+                    </span>
+
+                    <!-- Tempo Digitale Grande Tabellare -->
+                    <div id="time-display" class="font-mono text-6xl sm:text-7xl font-extrabold tracking-tight text-white tabular-nums flash-text-contrast">
+                        03:00
+                    </div>
+
+                    <!-- Sottotitolo informativo (es. Prossimo step o Avviso Cronometrista) -->
+                    <p id="sub-status" class="text-xs sm:text-sm font-semibold text-zinc-400 mt-2 tracking-wide uppercase flash-text-contrast">
+                        Tocca Avvia per iniziare
+                    </p>
+                </div>
+            </div>
+        </main>
+
+        <!-- 3. CONTROLLI INFERIORI: Ottimizzati per il pollice -->
+        <footer class="w-full pb-2">
+            <div class="grid grid-cols-4 gap-3 items-center">
+                <!-- Pulsante Reset con blocco anti-pressione accidentale -->
+                <button 
+                    id="reset-btn"
+                    aria-label="Azzera Timer"
+                    class="col-span-1 h-16 sm:h-18 rounded-2xl bg-zinc-900 hover:bg-zinc-800 active:scale-95 border border-zinc-800 flex flex-col items-center justify-center text-zinc-300 transition-all shadow-lg"
+                >
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                    </svg>
+                    <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider mt-1">
+                        <svg id="reset-lock-icon" class="w-3 h-3 text-amber-400 hidden" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"></path>
+                        </svg>
+                        <span>Reset</span>
+                    </span>
+                </button>
+
+                <!-- Pulsante Principale AVVIA / PAUSA -->
+                <button 
+                    id="play-pause-btn"
+                    class="col-span-2 h-16 sm:h-18 rounded-2xl bg-red-600 hover:bg-red-500 active:scale-95 text-white font-black text-lg sm:text-xl tracking-wider uppercase flex items-center justify-center gap-2.5 shadow-xl shadow-red-600/25 transition-all"
+                >
+                    <svg id="play-icon" class="w-7 h-7 fill-current" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z"/>
+                    </svg>
+                    <svg id="pause-icon" class="w-7 h-7 fill-current hidden" viewBox="0 0 24 24">
+                        <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                    </svg>
+                    <span id="play-pause-text">AVVIA</span>
+                </button>
+
+                <!-- Pulsante Salta Fase (Next) -->
+                <button 
+                    id="skip-btn"
+                    aria-label="Salta Fase"
+                    class="col-span-1 h-16 sm:h-18 rounded-2xl bg-zinc-900 hover:bg-zinc-800 active:scale-95 border border-zinc-800 flex flex-col items-center justify-center text-zinc-300 transition-all shadow-lg"
+                >
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path>
+                    </svg>
+                    <span class="text-[10px] font-bold uppercase tracking-wider mt-1">Avanti</span>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- 4. MODALE / DRAWER IMPOSTAZIONI -->
+    <div id="settings-modal" class="fixed inset-0 z-50 bg-black/90 backdrop-blur-md hidden flex-col justify-end sm:justify-center items-center p-0 sm:p-4 transition-opacity">
+        <div class="w-full max-w-lg bg-zinc-950 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-3xl max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden">
+            
+            <!-- Header Modale -->
+            <div class="flex items-center justify-between px-6 py-4 border-b border-zinc-900 bg-zinc-950 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>
+                    <h2 class="text-lg font-extrabold tracking-wide uppercase text-white">Impostazioni Timer</h2>
+                </div>
+                <button id="close-settings-btn" class="p-2 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Corpo Scorrevole Impostazioni -->
+            <div class="p-6 overflow-y-auto no-scrollbar space-y-6">
+                
+                <!-- A. Durata Round -->
+                <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-2xl p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <label class="text-sm font-bold uppercase tracking-wider text-zinc-300">Durata Round</label>
+                        <div class="flex gap-1.5">
+                            <button type="button" onclick="applyRoundPreset(2, 0)" class="px-2.5 py-1 text-xs font-bold rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200">2:00</button>
+                            <button type="button" onclick="applyRoundPreset(3, 0)" class="px-2.5 py-1 text-xs font-bold rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200">3:00</button>
+                            <button type="button" onclick="applyRoundPreset(5, 0)" class="px-2.5 py-1 text-xs font-bold rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200">5:00</button>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-center gap-4">
+                        <!-- Minuti -->
+                        <div class="flex items-center gap-2 bg-black border border-zinc-800 rounded-xl p-1.5">
+                            <button type="button" onclick="adjustSetting('roundMin', -1)" class="w-10 h-10 rounded-lg bg-zinc-900 hover:bg-zinc-800 font-black text-lg">-</button>
+                            <div class="w-14 text-center">
+                                <span id="val-roundMin" class="font-mono text-xl font-bold">03</span>
+                                <span class="block text-[10px] text-zinc-500 uppercase">Min</span>
+                            </div>
+                            <button type="button" onclick="adjustSetting('roundMin', 1)" class="w-10 h-10 rounded-lg bg-zinc-900 hover:bg-zinc-800 font-black text-lg">+</button>
+                        </div>
+                        <span class="text-2xl font-bold text-zinc-600">:</span>
+                        <!-- Secondi -->
+                        <div class="flex items-center gap-2 bg-black border border-zinc-800 rounded-xl p-1.5">
+                            <button type="button" onclick="adjustSetting('roundSec', -5)" class="w-10 h-10 rounded-lg bg-zinc-900 hover:bg-zinc-800 font-black text-lg">-</button>
+                            <div class="w-14 text-center">
+                                <span id="val-roundSec" class="font-mono text-xl font-bold">00</span>
+                                <span class="block text-[10px] text-zinc-500 uppercase">Sec</span>
+                            </div>
+                            <button type="button" onclick="adjustSetting('roundSec', 5)" class="w-10 h-10 rounded-lg bg-zinc-900 hover:bg-zinc-800 font-black text-lg">+</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- B. Numero di Round -->
+                <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-2xl p-4 flex items-center justify-between">
+                    <div>
+                        <label class="text-sm font-bold uppercase tracking-wider text-zinc-300 block">Numero di Round</label>
+                        <span class="text-xs text-zinc-500">Da 1 a 20 riprese</span>
+                    </div>
+                    <div class="flex items-center gap-2 bg-black border border-zinc-800 rounded-xl p-1.5">
+                        <button type="button" onclick="adjustSetting('totalRounds', -1)" class="w-10 h-10 rounded-lg bg-zinc-900 hover:bg-zinc-800 font-black text-lg">-</button>
+                        <span id="val-totalRounds" class="font-mono text-xl font-bold w-12 text-center">12</span>
+                        <button type="button" onclick="adjustSetting('totalRounds', 1)" class="w-10 h-10 rounded-lg bg-zinc-900 hover:bg-zinc-800 font-black text-lg">+</button>
+                    </div>
+                </div>
+
+                <!-- C. Tempo di Riposo -->
+                <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-2xl p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <label class="text-sm font-bold uppercase tracking-wider text-zinc-300">Riposo tra Round</label>
+                        <div class="flex gap-1.5">
+                            <button type="button" onclick="applyRestPreset(0, 30)" class="px-2.5 py-1 text-xs font-bold rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200">0:30</button>
+                            <button type="button" onclick="applyRestPreset(1, 0)" class="px-2.5 py-1 text-xs font-bold rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200">1:00</button>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-center gap-4">
+                        <div class="flex items-center gap-2 bg-black border border-zinc-800 rounded-xl p-1.5">
+                            <button type="button" onclick="adjustSetting('restMin', -1)" class="w-10 h-10 rounded-lg bg-zinc-900 hover:bg-zinc-800 font-black text-lg">-</button>
+                            <div class="w-14 text-center">
+                                <span id="val-restMin" class="font-mono text-xl font-bold">01</span>
+                                <span class="block text-[10px] text-zinc-500 uppercase">Min</span>
+                            </div>
+                            <button type="button" onclick="adjustSetting('restMin', 1)" class="w-10 h-10 rounded-lg bg-zinc-900 hover:bg-zinc-800 font-black text-lg">+</button>
+                        </div>
+                        <span class="text-2xl font-bold text-zinc-600">:</span>
+                        <div class="flex items-center gap-2 bg-black border border-zinc-800 rounded-xl p-1.5">
+                            <button type="button" onclick="adjustSetting('restSec', -5)" class="w-10 h-10 rounded-lg bg-zinc-900 hover:bg-zinc-800 font-black text-lg">-</button>
+                            <div class="w-14 text-center">
+                                <span id="val-restSec" class="font-mono text-xl font-bold">00</span>
+                                <span class="block text-[10px] text-zinc-500 uppercase">Sec</span>
+                            </div>
+                            <button type="button" onclick="adjustSetting('restSec', 5)" class="w-10 h-10 rounded-lg bg-zinc-900 hover:bg-zinc-800 font-black text-lg">+</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- D. Avviso Visivo Cronometrista (Flash Bianco) -->
+                <div class="bg-zinc-900/70 border border-amber-500/30 rounded-2xl p-4 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <span class="text-sm font-bold uppercase tracking-wider text-amber-400 block">Flash Bianco Fine Round</span>
+                            <span class="text-xs text-zinc-400">Lampeggia lo schermo per il cronometrista</span>
+                        </div>
+                        <!-- Toggle Switch -->
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="toggle-flash" class="sr-only peer" checked>
+                            <div class="w-12 h-7 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-amber-500"></div>
+                        </label>
+                    </div>
+
+                    <!-- Secondi prima della fine del round -->
+                    <div id="flash-seconds-container" class="pt-2 border-t border-zinc-800/80 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold text-zinc-300 uppercase">Secondi dalla fine:</span>
+                            <div class="flex items-center gap-2 bg-black border border-zinc-800 rounded-xl p-1">
+                                <button type="button" onclick="adjustSetting('flashSeconds', -1)" class="w-9 h-9 rounded-lg bg-zinc-900 hover:bg-zinc-800 font-black">-</button>
+                                <span id="val-flashSeconds" class="font-mono text-lg font-bold w-12 text-center text-amber-400">15s</span>
+                                <button type="button" onclick="adjustSetting('flashSeconds', 1)" class="w-9 h-9 rounded-lg bg-zinc-900 hover:bg-zinc-800 font-black">+</button>
+                            </div>
+                        </div>
+
+                        <!-- Preset rapidi secondi flash + Pulsante Test -->
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex gap-1.5">
+                                <button type="button" onclick="setFlashSeconds(10)" class="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200">10s</button>
+                                <button type="button" onclick="setFlashSeconds(15)" class="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200">15s</button>
+                                <button type="button" onclick="setFlashSeconds(20)" class="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200">20s</button>
+                                <button type="button" onclick="setFlashSeconds(30)" class="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200">30s</button>
+                            </div>
+                            <button type="button" id="test-flash-btn" class="px-3 py-1.5 text-xs font-extrabold uppercase tracking-wider rounded-lg bg-white text-black hover:bg-zinc-200 active:scale-95 transition">
+                                Prova Flash
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- E. Preparazione Pre-Round & Suoni Campana -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- Conto alla rovescia iniziale -->
+                    <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-2xl p-4 flex flex-col justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-zinc-300 mb-2">Preparazione (Get Ready)</span>
+                        <div class="grid grid-cols-4 gap-1.5">
+                            <button type="button" onclick="setPrepSeconds(0)" data-prep="0" class="prep-btn py-2 rounded-lg text-xs font-bold bg-black border border-zinc-800">0s</button>
+                            <button type="button" onclick="setPrepSeconds(3)" data-prep="3" class="prep-btn py-2 rounded-lg text-xs font-bold bg-black border border-zinc-800">3s</button>
+                            <button type="button" onclick="setPrepSeconds(5)" data-prep="5" class="prep-btn py-2 rounded-lg text-xs font-bold bg-black border border-zinc-800">5s</button>
+                            <button type="button" onclick="setPrepSeconds(10)" data-prep="10" class="prep-btn py-2 rounded-lg text-xs font-bold bg-black border border-zinc-800">10s</button>
+                        </div>
+                    </div>
+
+                    <!-- Effetti Sonori Campana -->
+                    <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-2xl p-4 flex items-center justify-between">
+                        <div>
+                            <span class="text-xs font-bold uppercase tracking-wider text-zinc-300 block">Campana & Legnetti</span>
+                            <span class="text-[11px] text-zinc-500">Suoni ufficiali boxe</span>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="toggle-sound" class="sr-only peer" checked>
+                            <div class="w-12 h-7 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-emerald-500"></div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- F. Protezione Reset Accidentale -->
+                <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-2xl p-4 flex items-center justify-between">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-zinc-300 block">Blocca Reset durante il timer</span>
+                        <span class="text-[11px] text-zinc-500">Evita di azzerare per sbaglio mentre scorre</span>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer shrink-0 ml-3">
+                        <input type="checkbox" id="toggle-lock-reset" class="sr-only peer" checked>
+                        <div class="w-12 h-7 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-red-600"></div>
+                    </label>
+                </div>
+
+            </div>
+
+            <!-- Footer Modale: Salva e Chiudi -->
+            <div class="p-4 border-t border-zinc-900 bg-zinc-950 shrink-0">
+                <button id="save-settings-btn" class="w-full py-3.5 rounded-2xl bg-red-600 hover:bg-red-500 active:scale-[0.99] text-white font-extrabold uppercase tracking-wider text-sm shadow-lg shadow-red-600/20 transition">
+                    Salva e Applica
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- LOGICA APPLICAZIONE JAVASCRIPT -->
+    <script>
+        /**
+         * CONFIGURAZIONE E STATO DEL TIMER
+         */
+        const STORAGE_KEY = 'boxing_timer_pro_settings_v1';
+
+        const defaultSettings = {
+            roundMin: 3,
+            roundSec: 0,
+            totalRounds: 12,
+            restMin: 1,
+            restSec: 0,
+            flashEnabled: true,
+            flashSeconds: 15,
+            prepSeconds: 5,
+            soundEnabled: true,
+            lockResetWhileRunning: true
+        };
+
+        let settings = loadSettings();
+
+        // Stati possibili: 'IDLE' | 'PREP' | 'ROUND' | 'REST' | 'FINISHED'
+        let state = {
+            phase: 'IDLE',
+            currentRound: 1,
+            isRunning: false,
+            phaseDurationMs: 180000,
+            remainingMs: 180000,
+            lastFrameTime: null,
+            lastWholeSecond: null,
+            clapperPlayedForRound: false,
+            wakeLock: null,
+            lockMessageTimeout: null
+        };
+
+        // Riferimenti DOM
+        const dom = {
+            ringCircle: document.getElementById('progress-ring-circle'),
+            timeDisplay: document.getElementById('time-display'),
+            phaseBadge: document.getElementById('phase-badge'),
+            roundCounter: document.getElementById('round-counter'),
+            subStatus: document.getElementById('sub-status'),
+            playPauseBtn: document.getElementById('play-pause-btn'),
+            playPauseText: document.getElementById('play-pause-text'),
+            playIcon: document.getElementById('play-icon'),
+            pauseIcon: document.getElementById('pause-icon'),
+            resetBtn: document.getElementById('reset-btn'),
+            resetLockIcon: document.getElementById('reset-lock-icon'),
+            skipBtn: document.getElementById('skip-btn'),
+            flashOverlay: document.getElementById('flash-overlay'),
+            flashBadge: document.getElementById('flash-badge'),
+            flashDot: document.getElementById('flash-dot'),
+            flashStatusText: document.getElementById('flash-status-text'),
+            settingsModal: document.getElementById('settings-modal'),
+            openSettingsBtn: document.getElementById('open-settings-btn'),
+            closeSettingsBtn: document.getElementById('close-settings-btn'),
+            saveSettingsBtn: document.getElementById('save-settings-btn'),
+            toggleFlash: document.getElementById('toggle-flash'),
+            flashSecondsContainer: document.getElementById('flash-seconds-container'),
+            toggleSound: document.getElementById('toggle-sound'),
+            toggleLockReset: document.getElementById('toggle-lock-reset'),
+            testFlashBtn: document.getElementById('test-flash-btn')
+        };
+
+        // Configurazione geometria cerchio SVG (r = 114 -> circonferenza = 2 * PI * 114)
+        const RADIUS = 114;
+        const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+        dom.ringCircle.style.strokeDasharray = `${CIRCUMFERENCE} ${CIRCUMFERENCE}`;
+        dom.ringCircle.style.strokeDashoffset = 0;
+
+        /**
+         * SINTETIZZATORE AUDIO WEB AUDIO API (Campana Boxe & Legnetti)
+         * Nessun file MP3 esterno necessario: funziona al 100% offline su GitHub Pages.
+         */
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // Suono Campana da Boxe (Gong metallico risonante)
+        function playBoxingBell(strikes = 1) {
+            if (!settings.soundEnabled) return;
+            initAudio();
+
+            for (let s = 0; s < strikes; s++) {
+                const startTime = audioCtx.currentTime + s * 0.45;
+                const frequencies = [523.25, 783.99, 1046.5, 1318.5, 1760]; // Armoniche metalliche
+
+                frequencies.forEach((freq, idx) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+
+                    osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+                    osc.frequency.setValueAtTime(freq, startTime);
+
+                    const initialGain = 0.25 / (idx + 1);
+                    gain.gain.setValueAtTime(0.001, startTime);
+                    gain.gain.exponentialRampToValueAtTime(initialGain, startTime + 0.015);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 2.2);
+
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+
+                    osc.start(startTime);
+                    osc.stop(startTime + 2.25);
+                });
+            }
+        }
+
+        // Suono Legnetti (3 colpi secchi di avviso al cronometrista)
+        function playClapper() {
+            if (!settings.soundEnabled) return;
+            initAudio();
+
+            [0, 0.16, 0.32].forEach((offset) => {
+                const startTime = audioCtx.currentTime + offset;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(950, startTime);
+                osc.frequency.exponentialRampToValueAtTime(280, startTime + 0.06);
+
+                gain.gain.setValueAtTime(0.3, startTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.07);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc.start(startTime);
+                osc.stop(startTime + 0.08);
+            });
+        }
+
+        // Beep breve per gli ultimi 3 secondi di preparazione
+        function playCountdownBeep() {
+            if (!settings.soundEnabled) return;
+            initAudio();
+
+            const startTime = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(660, startTime);
+
+            gain.gain.setValueAtTime(0.15, startTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.12);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc.start(startTime);
+            osc.stop(startTime + 0.13);
+        }
+
+        /**
+         * SCREEN WAKE LOCK API (Mantiene lo schermo acceso durante l'allenamento)
+         */
+        async function requestWakeLock() {
+            if ('wakeLock' in navigator) {
+                try {
+                    state.wakeLock = await navigator.wakeLock.request('screen');
+                } catch (err) {
+                    // Ignora silenziosamente se non supportato o batteria scarica
+                }
+            }
+        }
+
+        function releaseWakeLock() {
+            if (state.wakeLock) {
+                state.wakeLock.release().then(() => {
+                    state.wakeLock = null;
+                });
+            }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && state.isRunning) {
+                requestWakeLock();
+            }
+        });
+
+        /**
+         * GESTIONE PERSISTENZA IMPOSTAZIONI
+         */
+        function loadSettings() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                return saved ? { ...defaultSettings, ...JSON.parse(saved) } : { ...defaultSettings };
+            } catch (e) {
+                return { ...defaultSettings };
+            }
+        }
+
+        function saveSettingsToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+            } catch (e) {}
+        }
+
+        function getRoundDurationMs() {
+            const totalSec = (settings.roundMin * 60) + settings.roundSec;
+            return Math.max(5, totalSec) * 1000;
+        }
+
+        function getRestDurationMs() {
+            const totalSec = (settings.restMin * 60) + settings.restSec;
+            return Math.max(5, totalSec) * 1000;
+        }
+
+        /**
+         * LOGICA DEL TIMER AD ALTA PRECISIONE (requestAnimationFrame)
+         */
+        function resetTimer() {
+            if (state.lockMessageTimeout) {
+                clearTimeout(state.lockMessageTimeout);
+                state.lockMessageTimeout = null;
+            }
+            state.isRunning = false;
+            state.phase = 'IDLE';
+            state.currentRound = 1;
+            state.phaseDurationMs = getRoundDurationMs();
+            state.remainingMs = state.phaseDurationMs;
+            state.lastFrameTime = null;
+            state.lastWholeSecond = null;
+            state.clapperPlayedForRound = false;
+
+            stopFlash();
+            releaseWakeLock();
+            updateUI();
+        }
+
+        function startTimer() {
+            initAudio();
+            requestWakeLock();
+
+            if (state.phase === 'FINISHED') {
+                resetTimer();
+            }
+
+            if (state.phase === 'IDLE') {
+                if (settings.prepSeconds > 0) {
+                    enterPhase('PREP');
+                } else {
+                    enterPhase('ROUND');
+                    playBoxingBell(1);
+                }
+            }
+
+            state.isRunning = true;
+            state.lastFrameTime = performance.now();
+            updateControlsUI();
+            requestAnimationFrame(tick);
+        }
+
+        function pauseTimer() {
+            state.isRunning = false;
+            state.lastFrameTime = null;
+            if (state.lockMessageTimeout) {
+                clearTimeout(state.lockMessageTimeout);
+                state.lockMessageTimeout = null;
+            }
+            stopFlash();
+            releaseWakeLock();
+            updateControlsUI();
+        }
+
+        function enterPhase(newPhase) {
+            state.phase = newPhase;
+            state.lastWholeSecond = null;
+            state.clapperPlayedForRound = false;
+            stopFlash();
+
+            if (newPhase === 'PREP') {
+                state.phaseDurationMs = settings.prepSeconds * 1000;
+                state.remainingMs = state.phaseDurationMs;
+            } else if (newPhase === 'ROUND') {
+                state.phaseDurationMs = getRoundDurationMs();
+                state.remainingMs = state.phaseDurationMs;
+            } else if (newPhase === 'REST') {
+                state.phaseDurationMs = getRestDurationMs();
+                state.remainingMs = state.phaseDurationMs;
+            } else if (newPhase === 'FINISHED') {
+                state.isRunning = false;
+                state.remainingMs = 0;
+                releaseWakeLock();
+            }
+
+            updateUI();
+        }
+
+        function advanceToNextPhase(manualSkip = false) {
+            if (state.phase === 'IDLE') {
+                enterPhase('ROUND');
+                if (!manualSkip) playBoxingBell(1);
+                return;
+            }
+
+            if (state.phase === 'PREP') {
+                enterPhase('ROUND');
+                playBoxingBell(1);
+                return;
+            }
+
+            if (state.phase === 'ROUND') {
+                if (state.currentRound >= settings.totalRounds) {
+                    playBoxingBell(3); // Tre rintocchi fine match
+                    enterPhase('FINISHED');
+                } else {
+                    playBoxingBell(1); // Campana fine round
+                    enterPhase('REST');
+                }
+                return;
+            }
+
+            if (state.phase === 'REST') {
+                state.currentRound++;
+                playBoxingBell(1); // Campana inizio nuovo round
+                enterPhase('ROUND');
+                return;
+            }
+        }
+
+        function tick(now) {
+            if (!state.isRunning) return;
+
+            if (state.lastFrameTime !== null) {
+                const delta = now - state.lastFrameTime;
+                state.remainingMs = Math.max(0, state.remainingMs - delta);
+            }
+            state.lastFrameTime = now;
+
+            const wholeSec = Math.ceil(state.remainingMs / 1000);
+
+            // Eventi al cambio di secondo intero
+            if (wholeSec !== state.lastWholeSecond) {
+                state.lastWholeSecond = wholeSec;
+
+                // Beep ultimi 3 secondi di preparazione
+                if (state.phase === 'PREP' && wholeSec > 0 && wholeSec <= 3) {
+                    playCountdownBeep();
+                }
+
+                // Controllo soglia avviso fine round (Flash + Legnetti)
+                if (state.phase === 'ROUND' && settings.flashEnabled && settings.flashSeconds > 0) {
+                    if (wholeSec <= settings.flashSeconds && wholeSec > 0) {
+                        triggerFlash();
+                        if (!state.clapperPlayedForRound) {
+                            playClapper();
+                            state.clapperPlayedForRound = true;
+                        }
+                    } else {
+                        stopFlash();
+                    }
+                }
+            }
+
+            updateProgressAndTime();
+
+            if (state.remainingMs <= 0) {
+                advanceToNextPhase(false);
+            }
+
+            if (state.isRunning) {
+                requestAnimationFrame(tick);
+            }
+        }
+
+        /**
+         * GESTIONE FLASH BIANCO AD ALTA VISIBILITÀ
+         */
+        function triggerFlash() {
+            if (!dom.flashOverlay.classList.contains('flash-active')) {
+                dom.flashOverlay.classList.add('flash-active');
+                dom.subStatus.textContent = '⚠️ AVVISO FINE ROUND!';
+                dom.subStatus.classList.remove('text-zinc-400');
+                dom.subStatus.classList.add('text-amber-400', 'font-extrabold');
+            }
+        }
+
+        function stopFlash() {
+            dom.flashOverlay.classList.remove('flash-active');
+            dom.subStatus.classList.remove('text-amber-400', 'font-extrabold');
+            dom.subStatus.classList.add('text-zinc-400');
+            updateSubStatusText();
+        }
+
+        /**
+         * AGGIORNAMENTO INTERFACCIA UTENTE (UI)
+         */
+        function formatTime(ms) {
+            const totalSeconds = Math.ceil(ms / 1000);
+            const mins = Math.floor(totalSeconds / 60);
+            const secs = totalSeconds % 60;
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        function updateProgressAndTime() {
+            dom.timeDisplay.textContent = formatTime(state.remainingMs);
+
+            // Calcolo riduzione cerchio in senso orario
+            let progress = 1;
+            if (state.phaseDurationMs > 0) {
+                progress = Math.max(0, Math.min(1, state.remainingMs / state.phaseDurationMs));
+            }
+            if (state.phase === 'FINISHED') progress = 0;
+
+            const offset = CIRCUMFERENCE * (1 - progress);
+            dom.ringCircle.style.strokeDashoffset = offset;
+        }
+
+        function updateSubStatusText() {
+            if (dom.flashOverlay.classList.contains('flash-active')) return;
+            if (state.lockMessageTimeout) return;
+
+            switch (state.phase) {
+                case 'IDLE':
+                    dom.subStatus.textContent = 'Tocca Avvia per iniziare';
+                    break;
+                case 'PREP':
+                    dom.subStatus.textContent = 'Preparati al combattimento';
+                    break;
+                case 'ROUND':
+                    dom.subStatus.textContent = state.currentRound < settings.totalRounds 
+                        ? `Prossimo: Riposo (${formatTime(getRestDurationMs())})` 
+                        : 'Ultimo Round!';
+                    break;
+                case 'REST':
+                    dom.subStatus.textContent = `Prossimo: Round ${state.currentRound + 1}`;
+                    break;
+                case 'FINISHED':
+                    dom.subStatus.textContent = 'Sessione Completata';
+                    break;
+            }
+        }
+
+        function updateResetButtonLockUI() {
+            const isLocked = state.isRunning && settings.lockResetWhileRunning;
+            if (isLocked) {
+                dom.resetBtn.classList.add('opacity-45');
+                dom.resetLockIcon.classList.remove('hidden');
+            } else {
+                dom.resetBtn.classList.remove('opacity-45');
+                dom.resetLockIcon.classList.add('hidden');
+            }
+        }
+
+        function updateControlsUI() {
+            if (state.isRunning) {
+                dom.playPauseText.textContent = 'PAUSA';
+                dom.playIcon.classList.add('hidden');
+                dom.pauseIcon.classList.remove('hidden');
+                dom.playPauseBtn.classList.remove('bg-red-600', 'hover:bg-red-500', 'shadow-red-600/25');
+                dom.playPauseBtn.classList.add('bg-zinc-800', 'hover:bg-zinc-700', 'shadow-none', 'border', 'border-zinc-700');
+            } else {
+                dom.playPauseText.textContent = state.phase === 'IDLE' || state.phase === 'FINISHED' ? 'AVVIA' : 'RIPRENDI';
+                dom.playIcon.classList.remove('hidden');
+                dom.pauseIcon.classList.add('hidden');
+                dom.playPauseBtn.classList.add('bg-red-600', 'hover:bg-red-500', 'shadow-red-600/25');
+                dom.playPauseBtn.classList.remove('bg-zinc-800', 'hover:bg-zinc-700', 'shadow-none', 'border', 'border-zinc-700');
+            }
+            updateResetButtonLockUI();
+        }
+
+        function updateUI() {
+            // Contatore Round
+            dom.roundCounter.textContent = `ROUND ${state.currentRound} / ${settings.totalRounds}`;
+
+            // Badge stato Flash nell'header
+            if (settings.flashEnabled) {
+                dom.flashDot.classList.remove('bg-zinc-600');
+                dom.flashDot.classList.add('bg-amber-400');
+                dom.flashStatusText.textContent = `Flash: -${settings.flashSeconds}s`;
+                dom.flashStatusText.classList.remove('text-zinc-500');
+                dom.flashStatusText.classList.add('text-zinc-200');
+            } else {
+                dom.flashDot.classList.remove('bg-amber-400');
+                dom.flashDot.classList.add('bg-zinc-600');
+                dom.flashStatusText.textContent = 'Flash: OFF';
+                dom.flashStatusText.classList.add('text-zinc-500');
+                dom.flashStatusText.classList.remove('text-zinc-200');
+            }
+
+            // Colori e Badge in base alla fase
+            dom.phaseBadge.className = 'px-3.5 py-1 rounded-full text-xs sm:text-sm font-extrabold tracking-widest uppercase mb-2 shadow-md border ';
+
+            if (state.phase === 'IDLE') {
+                dom.phaseBadge.textContent = 'PRONTO';
+                dom.phaseBadge.classList.add('bg-zinc-900', 'text-zinc-300', 'border-zinc-700');
+                dom.ringCircle.style.stroke = '#ef4444';
+            } else if (state.phase === 'PREP') {
+                dom.phaseBadge.textContent = 'PREPARAZIONE';
+                dom.phaseBadge.classList.add('bg-amber-950/80', 'text-amber-400', 'border-amber-500/40');
+                dom.ringCircle.style.stroke = '#f59e0b';
+            } else if (state.phase === 'ROUND') {
+                dom.phaseBadge.textContent = `ROUND ${state.currentRound}`;
+                dom.phaseBadge.classList.add('bg-red-950/80', 'text-red-400', 'border-red-500/40');
+                dom.ringCircle.style.stroke = '#ef4444';
+            } else if (state.phase === 'REST') {
+                dom.phaseBadge.textContent = 'RIPOSO';
+                dom.phaseBadge.classList.add('bg-emerald-950/80', 'text-emerald-400', 'border-emerald-500/40');
+                dom.ringCircle.style.stroke = '#10b981';
+            } else if (state.phase === 'FINISHED') {
+                dom.phaseBadge.textContent = 'FINE ALLENAMENTO';
+                dom.phaseBadge.classList.add('bg-zinc-900', 'text-emerald-400', 'border-emerald-500/40');
+                dom.ringCircle.style.stroke = '#10b981';
+            }
+
+            updateSubStatusText();
+            updateProgressAndTime();
+            updateControlsUI();
+        }
+
+        /**
+         * LOGICA MODALE IMPOSTAZIONI
+         */
+        let tempSettings = { ...settings };
+
+        function renderSettingsForm() {
+            document.getElementById('val-roundMin').textContent = String(tempSettings.roundMin).padStart(2, '0');
+            document.getElementById('val-roundSec').textContent = String(tempSettings.roundSec).padStart(2, '0');
+            document.getElementById('val-totalRounds').textContent = tempSettings.totalRounds;
+            document.getElementById('val-restMin').textContent = String(tempSettings.restMin).padStart(2, '0');
+            document.getElementById('val-restSec').textContent = String(tempSettings.restSec).padStart(2, '0');
+            document.getElementById('val-flashSeconds').textContent = `${tempSettings.flashSeconds}s`;
+
+            dom.toggleFlash.checked = tempSettings.flashEnabled;
+            dom.toggleSound.checked = tempSettings.soundEnabled;
+            dom.toggleLockReset.checked = tempSettings.lockResetWhileRunning;
+
+            if (tempSettings.flashEnabled) {
+                dom.flashSecondsContainer.classList.remove('opacity-40', 'pointer-events-none');
+            } else {
+                dom.flashSecondsContainer.classList.add('opacity-40', 'pointer-events-none');
+            }
+
+            // Evidenzia preset preparazione attivo
+            document.querySelectorAll('.prep-btn').forEach(btn => {
+                const val = parseInt(btn.dataset.prep, 10);
+                if (val === tempSettings.prepSeconds) {
+                    btn.classList.add('bg-red-600', 'text-white', 'border-red-500');
+                    btn.classList.remove('bg-black', 'text-zinc-300', 'border-zinc-800');
+                } else {
+                    btn.classList.remove('bg-red-600', 'text-white', 'border-red-500');
+                    btn.classList.add('bg-black', 'text-zinc-300', 'border-zinc-800');
+                }
+            });
+        }
+
+        window.adjustSetting = function(key, delta) {
+            if (key === 'roundMin') {
+                tempSettings.roundMin = Math.max(0, Math.min(30, tempSettings.roundMin + delta));
+                if (tempSettings.roundMin === 0 && tempSettings.roundSec < 10) tempSettings.roundSec = 10;
+            } else if (key === 'roundSec') {
+                let next = tempSettings.roundSec + delta;
+                if (next >= 60) next = 0;
+                if (next < 0) next = 55;
+                tempSettings.roundSec = next;
+                if (tempSettings.roundMin === 0 && tempSettings.roundSec < 10) tempSettings.roundSec = 10;
+            } else if (key === 'totalRounds') {
+                tempSettings.totalRounds = Math.max(1, Math.min(20, tempSettings.totalRounds + delta));
+            } else if (key === 'restMin') {
+                tempSettings.restMin = Math.max(0, Math.min(15, tempSettings.restMin + delta));
+                if (tempSettings.restMin === 0 && tempSettings.restSec < 5) tempSettings.restSec = 5;
+            } else if (key === 'restSec') {
+                let next = tempSettings.restSec + delta;
+                if (next >= 60) next = 0;
+                if (next < 0) next = 55;
+                tempSettings.restSec = next;
+                if (tempSettings.restMin === 0 && tempSettings.restSec < 5) tempSettings.restSec = 5;
+            } else if (key === 'flashSeconds') {
+                const maxRoundSec = (tempSettings.roundMin * 60) + tempSettings.roundSec - 1;
+                tempSettings.flashSeconds = Math.max(3, Math.min(Math.min(60, maxRoundSec), tempSettings.flashSeconds + delta));
+            }
+            renderSettingsForm();
+        };
+
+        window.applyRoundPreset = function(min, sec) {
+            tempSettings.roundMin = min;
+            tempSettings.roundSec = sec;
+            renderSettingsForm();
+        };
+
+        window.applyRestPreset = function(min, sec) {
+            tempSettings.restMin = min;
+            tempSettings.restSec = sec;
+            renderSettingsForm();
+        };
+
+        window.setFlashSeconds = function(sec) {
+            const maxRoundSec = (tempSettings.roundMin * 60) + tempSettings.roundSec - 1;
+            tempSettings.flashSeconds = Math.min(sec, Math.max(3, maxRoundSec));
+            renderSettingsForm();
+        };
+
+        window.setPrepSeconds = function(sec) {
+            tempSettings.prepSeconds = sec;
+            renderSettingsForm();
+        };
+
+        // Event Listeners Modale
+        dom.openSettingsBtn.addEventListener('click', () => {
+            if (state.isRunning) pauseTimer();
+            tempSettings = { ...settings };
+            renderSettingsForm();
+            dom.settingsModal.classList.remove('hidden');
+            dom.settingsModal.classList.add('flex');
+        });
+
+        function closeSettingsModal() {
+            dom.settingsModal.classList.add('hidden');
+            dom.settingsModal.classList.remove('flex');
+        }
+
+        dom.closeSettingsBtn.addEventListener('click', closeSettingsModal);
+
+        dom.toggleFlash.addEventListener('change', (e) => {
+            tempSettings.flashEnabled = e.target.checked;
+            renderSettingsForm();
+        });
+
+        dom.toggleSound.addEventListener('change', (e) => {
+            tempSettings.soundEnabled = e.target.checked;
+        });
+
+        dom.toggleLockReset.addEventListener('change', (e) => {
+            tempSettings.lockResetWhileRunning = e.target.checked;
+        });
+
+        // Pulsante Prova Flash nelle impostazioni
+        dom.testFlashBtn.addEventListener('click', () => {
+            initAudio();
+            if (tempSettings.soundEnabled) playClapper();
+            dom.flashOverlay.classList.add('flash-active');
+            setTimeout(() => {
+                dom.flashOverlay.classList.remove('flash-active');
+            }, 1700);
+        });
+
+        dom.saveSettingsBtn.addEventListener('click', () => {
+            settings = { ...tempSettings };
+            saveSettingsToStorage();
+            closeSettingsModal();
+            resetTimer();
+        });
+
+        // Event Listeners Controlli Principali
+        dom.playPauseBtn.addEventListener('click', () => {
+            if (state.isRunning) {
+                pauseTimer();
+            } else {
+                startTimer();
+            }
+        });
+
+        dom.resetBtn.addEventListener('click', () => {
+            // Protezione anti-pressione accidentale quando il timer scorre
+            if (state.isRunning && settings.lockResetWhileRunning) {
+                dom.resetBtn.classList.remove('shake-lock');
+                void dom.resetBtn.offsetWidth; // Forza il riavvio dell'animazione CSS
+                dom.resetBtn.classList.add('shake-lock');
+
+                if (navigator.vibrate) {
+                    navigator.vibrate(40);
+                }
+
+                if (!dom.flashOverlay.classList.contains('flash-active')) {
+                    dom.subStatus.textContent = '🔒 Metti in pausa per resettare';
+                }
+
+                if (state.lockMessageTimeout) {
+                    clearTimeout(state.lockMessageTimeout);
+                }
+                state.lockMessageTimeout = setTimeout(() => {
+                    state.lockMessageTimeout = null;
+                    updateSubStatusText();
+                }, 1800);
+                return;
+            }
+
+            resetTimer();
+        });
+
+        dom.skipBtn.addEventListener('click', () => {
+            initAudio();
+            if (state.phase === 'FINISHED') {
+                resetTimer();
+            } else {
+                advanceToNextPhase(true);
+                if (state.isRunning) {
+                    state.lastFrameTime = performance.now();
+                }
+            }
+        });
+
+        // Inizializzazione al caricamento
+        resetTimer();
+    </script>
+</body>
+</html>
